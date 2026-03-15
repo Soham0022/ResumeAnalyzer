@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NexusCV - AI-Powered Resume Analyzer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --glow-cyan: rgba(0, 255, 255, 0.7);
+            --glow-magenta: rgba(255, 0, 255, 0.7);
+        }
+        html {
+            scroll-behavior: smooth;
+        }
+        body {
+            font-family: 'Exo-2', sans-serif;
+            background-color: #0a0a1a;
+            color: #e0e0e0;
+            overflow-x: hidden;
+        }
+        #bg-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+        }
+        .glass-effect {
+            background: rgba(16, 16, 32, 0.5);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+        }
+        .hero-glow {
+            text-shadow: 0 0 8px var(--glow-cyan), 0 0 20px var(--glow-cyan);
+        }
+        .btn-primary {
+            background: linear-gradient(90deg, #00ffff, #ff00ff);
+            transition: all 0.3s ease;
+            box-shadow: 0 0 15px rgba(0, 255, 255, 0.5), 0 0 15px rgba(255, 0, 255, 0.5);
+        }
+        .btn-primary:hover {
+            transform: translateY(-3px) scale(1.05);
+            box-shadow: 0 0 25px var(--glow-cyan), 0 0 25px var(--glow-magenta);
+        }
+        .section-title {
+            text-shadow: 0 0 10px rgba(200, 200, 255, 0.3);
+        }
+        .feature-card {
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+            border: 1px solid transparent;
+        }
+        .feature-card:hover {
+            transform: translateY(-10px);
+            box-shadow: 0 0 20px rgba(0, 255, 255, 0.3);
+            border-color: rgba(0, 255, 255, 0.5);
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #0a0a1a; }
+        ::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #00ffff, #ff00ff); border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: linear-gradient(180deg, #33ffff, #ff33ff); }
+        
+        .content-wrapper { perspective: 1500px; }
+        .scroll-reveal {
+            opacity: 0;
+            transform: translateY(100px) rotateX(-20deg);
+            transform-origin: top center;
+            transition: opacity 0.8s cubic-bezier(0.5, 0, 0, 1), transform 0.8s cubic-bezier(0.5, 0, 0, 1);
+        }
+        .scroll-reveal.visible { opacity: 1; transform: translateY(0) rotateX(0); }
+
+        .form-input {
+            background-color: rgba(0,0,0,0.3);
+            border: 1px solid rgba(255,255,255,0.2);
+            transition: border-color 0.3s;
+        }
+        .form-input:focus {
+            border-color: var(--glow-cyan);
+            outline: none;
+            box-shadow: 0 0 10px rgba(0,255,255,0.3);
+        }
+    </style>
+</head>
+<body class="antialiased">
+    <canvas id="bg-canvas"></canvas>
+
+    <!-- Login Overlay -->
+    <div id="login-overlay" class="fixed inset-0 z-50 flex items-center justify-center glass-effect p-4">
+        <div id="role-selection" class="text-center w-full max-w-2xl">
+            <h1 class="text-4xl md:text-5xl font-extrabold text-white mb-4 hero-glow">Welcome to NexusCV</h1>
+            <p class="text-lg text-gray-300 mb-12">Please select your role to continue.</p>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                <div id="select-student" class="glass-effect p-8 rounded-xl cursor-pointer feature-card">
+                    <h2 class="text-2xl font-bold text-white mb-2">Student</h2>
+                    <p class="text-gray-400">Analyze your own resume to optimize it for your dream job.</p>
+                </div>
+                <div id="select-interviewer" class="glass-effect p-8 rounded-xl cursor-pointer feature-card">
+                    <h2 class="text-2xl font-bold text-white mb-2">Interviewer</h2>
+                    <p class="text-gray-400">Screen resumes based on specific job requirements and skills.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Student Login Form -->
+        <div id="student-login-form" class="hidden w-full max-w-md">
+            <form class="glass-effect p-8 rounded-2xl">
+                <h2 class="text-3xl font-bold text-white text-center mb-6">Student Login</h2>
+                <div class="mb-4">
+                    <label for="student-email" class="block text-gray-300 mb-2">Email Address</label>
+                    <input type="email" id="student-email" class="w-full p-3 rounded-lg text-white form-input" placeholder="you@example.com">
+                </div>
+                <div class="mb-6">
+                    <label for="student-password" class="block text-gray-300 mb-2">Password</label>
+                    <input type="password" id="student-password" class="w-full p-3 rounded-lg text-white form-input" placeholder="••••••••">
+                </div>
+                <button type="button" id="student-login-btn" class="w-full btn-primary text-white font-bold py-3 px-8 rounded-full text-lg">Login & Analyze</button>
+            </form>
+        </div>
+
+        <!-- Interviewer Login Form -->
+        <div id="interviewer-login-form" class="hidden w-full max-w-md">
+            <form class="glass-effect p-8 rounded-2xl">
+                <h2 class="text-3xl font-bold text-white text-center mb-6">Interviewer Login</h2>
+                <div class="mb-4">
+                    <label for="interviewer-email" class="block text-gray-300 mb-2">Email Address</label>
+                    <input type="email" id="interviewer-email" class="w-full p-3 rounded-lg text-white form-input" placeholder="recruiter@company.com">
+                </div>
+                <div class="mb-4">
+                    <label for="interviewer-password" class="block text-gray-300 mb-2">Password</label>
+                    <input type="password" id="interviewer-password" class="w-full p-3 rounded-lg text-white form-input" placeholder="••••••••">
+                </div>
+                 <div class="mb-4">
+                    <label for="job-title" class="block text-gray-300 mb-2">Job Title to Screen For</label>
+                    <input type="text" id="job-title" class="w-full p-3 rounded-lg text-white form-input" placeholder="e.g., Senior Frontend Developer">
+                </div>
+                <div class="mb-6">
+                    <label for="required-skills" class="block text-gray-300 mb-2">Required Skills (comma-separated)</label>
+                    <input type="text" id="required-skills" class="w-full p-3 rounded-lg text-white form-input" placeholder="e.g., React, Node.js, AWS">
+                </div>
+                <button type="button" id="interviewer-login-btn" class="w-full btn-primary text-white font-bold py-3 px-8 rounded-full text-lg">Login & Screen</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Main App Content (Initially Hidden) -->
+    <div id="main-content" class="relative content-wrapper hidden">
+        <!-- Header -->
+        <header class="fixed top-0 left-0 right-0 z-20 glass-effect">
+            <nav class="container mx-auto px-6 py-4 flex justify-between items-center">
+                <a href="#" class="text-2xl font-bold text-white tracking-wider hero-glow">NexusCV</a>
+                <div class="hidden md:flex space-x-8 items-center">
+                    <a href="#features" class="text-gray-300 hover:text-cyan-400 transition">Features</a>
+                    <a href="#technology" class="text-gray-300 hover:text-cyan-400 transition">Technology</a>
+                    <a href="#analyze" class="bg-cyan-500/20 text-cyan-300 border border-cyan-500 px-4 py-2 rounded-lg hover:bg-cyan-500/40 transition">Analyze Now</a>
+                </div>
+                <button id="mobile-menu-button" class="md:hidden text-white z-30">
+                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16m-7 6h7"></path></svg>
+                </button>
+            </nav>
+            <div id="mobile-menu" class="hidden md:hidden px-6 pt-2 pb-4">
+                 <a href="#features" class="block py-2 text-gray-300 hover:text-cyan-400 transition">Features</a>
+                 <a href="#technology" class="block py-2 text-gray-300 hover:text-cyan-400 transition">Technology</a>
+                 <a href="#analyze" class="block py-2 mt-2 bg-cyan-500/20 text-cyan-300 border border-cyan-500 text-center rounded-lg hover:bg-cyan-500/40 transition">Analyze Now</a>
+            </div>
+        </header>
+
+        <!-- Hero Section -->
+        <main class="container mx-auto px-6 pt-32 pb-16 text-center min-h-screen flex flex-col justify-center items-center">
+            <h1 class="text-4xl md:text-6xl font-extrabold text-white leading-tight mb-4 hero-glow">
+                Elevate Your Resume with AI Precision
+            </h1>
+            <p class="text-lg md:text-xl text-gray-300 max-w-3xl mx-auto mb-8">
+                Get instant feedback, data-driven insights, and ATS optimization to land your dream interview. Our advanced AI analyzes your resume against millions of data points.
+            </p>
+            <a href="#analyze" class="btn-primary text-white font-bold py-3 px-8 rounded-full text-lg">
+                Start Your Free Analysis
+            </a>
+        </main>
+
+        <!-- Features Section -->
+        <section id="features" class="py-20 scroll-reveal">
+            <div class="container mx-auto px-6">
+                <h2 class="text-3xl md:text-4xl font-bold text-center mb-12 section-title">Why Choose NexusCV?</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                    <div class="feature-card glass-effect rounded-xl p-8 text-center">
+                        <div class="mb-4 text-cyan-400">
+                             <svg class="w-16 h-16 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M12 6V4m0 16v-2M8 12a4 4 0 118 0 4 4 0 01-8 0z"></path></svg>
+                        </div>
+                        <h3 class="text-xl font-bold mb-2 text-white">ATS-Friendliness Check</h3>
+                        <p class="text-gray-400">Over 90% of large companies use ATS. We ensure your formatting, layout, and keywords are optimized to pass their screening algorithms.</p>
+                    </div>
+                    <div class="feature-card glass-effect rounded-xl p-8 text-center">
+                        <div class="mb-4 text-cyan-400">
+                           <svg class="w-16 h-16 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                        </div>
+                        <h3 class="text-xl font-bold mb-2 text-white">Keyword Optimization</h3>
+                        <p class="text-gray-400">Our AI identifies and suggests crucial skills and keywords from your target job description to boost your relevance score significantly.</p>
+                    </div>
+                    <div class="feature-card glass-effect rounded-xl p-8 text-center">
+                       <div class="mb-4 text-cyan-400">
+                           <svg class="w-16 h-16 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
+                        </div>
+                        <h3 class="text-xl font-bold mb-2 text-white">Impact & Action Verbs</h3>
+                        <p class="text-gray-400">We analyze your bullet points for strong action verbs and quantifiable achievements, suggesting improvements to demonstrate your value.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+        
+        <!-- How It Works Section -->
+        <section id="how-it-works" class="py-20 bg-black bg-opacity-20 scroll-reveal">
+             <div class="container mx-auto px-6">
+                 <h2 class="text-3xl md:text-4xl font-bold text-center mb-12 section-title">Get Your Score in 3 Simple Steps</h2>
+                 <div class="relative flex flex-col md:flex-row justify-center items-center gap-8 md:gap-16">
+                     <!-- Dashed line for desktop -->
+                     <div class="hidden md:block absolute top-1/2 left-0 w-full h-1 border-t-2 border-dashed border-gray-600" style="transform: translateY(-50%); z-index: -1;"></div>
+                      <div class="flex flex-col items-center text-center max-w-xs">
+                        <div class="w-24 h-24 rounded-full glass-effect flex items-center justify-center border-2 border-cyan-500 mb-4 z-10 bg-[#0a0a1a]">
+                            <span class="text-3xl font-bold text-cyan-400">1</span>
+                        </div>
+                        <h3 class="text-xl font-bold mb-2 text-white">Upload Resume</h3>
+                        <p class="text-gray-400">Securely upload your resume in PDF or DOCX format. Your data is encrypted and private.</p>
+                     </div>
+                      <div class="flex flex-col items-center text-center max-w-xs">
+                        <div class="w-24 h-24 rounded-full glass-effect flex items-center justify-center border-2 border-fuchsia-500 mb-4 z-10 bg-[#0a0a1a]">
+                             <span class="text-3xl font-bold text-fuchsia-400">2</span>
+                        </div>
+                        <h3 class="text-xl font-bold mb-2 text-white">AI Analysis</h3>
+                        <p class="text-gray-400">Our algorithm scans every detail against our database of successful resumes in seconds.</p>
+                     </div>
+                      <div class="flex flex-col items-center text-center max-w-xs">
+                        <div class="w-24 h-24 rounded-full glass-effect flex items-center justify-center border-2 border-cyan-500 mb-4 z-10 bg-[#0a0a1a]">
+                             <span class="text-3xl font-bold text-cyan-400">3</span>
+                        </div>
+                        <h3 class="text-xl font-bold mb-2 text-white">Get Instant Report</h3>
+                        <p class="text-gray-400">Receive a comprehensive report with an overall score and actionable feedback.</p>
+                     </div>
+                 </div>
+             </div>
+        </section>
+
+        <!-- Our Technology Section -->
+        <section id="technology" class="py-20 scroll-reveal">
+            <div class="container mx-auto px-6">
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
+                    <div class="text-center lg:text-left">
+                        <h2 class="text-3xl md:text-4xl font-bold mb-6 section-title">The Nexus Engine: Beyond The Surface</h2>
+                        <p class="text-lg text-gray-300 mb-4">NexusCV is powered by a proprietary AI engine trained on a dataset of over 10 million resumes across all industries. We go beyond simple keyword matching.</p>
+                        <ul class="space-y-3 text-gray-400">
+                            <li class="flex items-start"><span class="text-cyan-400 mr-3 mt-1">✓</span><span><strong>Natural Language Processing (NLP):</strong> We understand the context and semantics of your experience, not just the words you use.</span></li>
+                            <li class="flex items-start"><span class="text-cyan-400 mr-3 mt-1">✓</span><span><strong>Data-Driven Benchmarking:</strong> Your resume is compared against top-performing resumes for similar roles, giving you a competitive edge.</span></li>
+                            <li class="flex items-start"><span class="text-cyan-400 mr-3 mt-1">✓</span><span><strong>Predictive Analytics:</strong> Our model predicts how a recruiter is likely to score your resume, helping you address weaknesses before you apply.</span></li>
+                        </ul>
+                    </div>
+                    <div>
+                        <svg class="w-full h-auto max-w-md mx-auto" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+                            <defs>
+                                <linearGradient id="grad1" x1="0%" y1="0%" x2="100%" y2="100%">
+                                    <stop offset="0%" style="stop-color:rgb(0,255,255);stop-opacity:1" />
+                                    <stop offset="100%" style="stop-color:rgb(255,0,255);stop-opacity:1" />
+                                </linearGradient>
+                            </defs>
+                            <circle cx="100" cy="100" r="10" fill="url(#grad1)"/>
+                            <g stroke="rgba(0,255,255,0.5)" stroke-width="1">
+                                <circle cx="100" cy="100" r="30" fill="transparent"/>
+                                <circle cx="100" cy="100" r="50" fill="transparent"/>
+                                <circle cx="100" cy="100" r="70" fill="transparent"/>
+                                <path d="M 100 30 A 70 70, 0, 0, 1, 149 51" fill="none"/>
+                                <path d="M 51 51 A 70 70, 0, 0, 1, 30 100" fill="none"/>
+                            </g>
+                        </svg>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Analyze Section -->
+        <section id="analyze" class="py-20 scroll-reveal">
+            <div class="container mx-auto px-6">
+                <div class="max-w-3xl mx-auto glass-effect rounded-2xl p-8 md:p-12">
+                    <h2 class="text-3xl md:text-4xl font-bold text-center mb-4 section-title">Analyze Your Resume(s)</h2>
+                    <p class="text-center text-gray-400 mb-8">Drag and drop your files or click to upload. Get instant feedback on multiple resumes at once.</p>
+                    <div id="upload-area" class="border-2 border-dashed border-gray-500 rounded-xl p-8 text-center cursor-pointer hover:border-cyan-400 hover:bg-gray-800/20 transition">
+                        <input type="file" id="resume-file" class="hidden" multiple>
+                        <div class="flex flex-col items-center">
+                            <svg class="w-16 h-16 text-gray-500 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-4-4V7a4 4 0 014-4h.586a1 1 0 01.707.293l2.414 2.414a1 1 0 00.707.293h3.172a1 1 0 00.707-.293l2.414-2.414A1 1 0 0116.414 3H17a4 4 0 014 4v5a4 4 0 01-4 4H7z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 11v6m0 0l-3-3m3 3l3-3"></path></svg>
+                            <p class="text-gray-400">Supported formats: PDF, DOCX</p>
+                            <p id="file-name" class="text-cyan-400 mt-2"></p>
+                        </div>
+                    </div>
+                    <div id="analysis-container" class="mt-8 hidden">
+                        <div id="loading-state" class="text-center">
+                            <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-cyan-400 mx-auto"></div>
+                            <p class="mt-4 text-lg">Analyzing your resumes...</p>
+                        </div>
+                        <div id="results-state" class="hidden">
+                            <h3 class="text-2xl font-bold text-center mb-6">Analysis Complete!</h3>
+                            <!-- Results will be dynamically inserted here -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Footer -->
+        <footer class="bg-black bg-opacity-30 py-8">
+            <div class="container mx-auto px-6 text-center text-gray-500">
+                <a href="#" class="text-2xl font-bold text-white tracking-wider hero-glow mb-4 inline-block">NexusCV</a>
+                <p class="max-w-xl mx-auto mb-4">Our mission is to empower professionals with the data and insights needed to navigate the modern job market and achieve their career goals.</p>
+                <div class="flex justify-center space-x-6 mt-4">
+                    <a href="#" class="hover:text-cyan-400 transition">About Us</a>
+                    <a href="#" class="hover:text-cyan-400 transition">Contact</a>
+                    <a href="#" class="hover:text-cyan-400 transition">Privacy Policy</a>
+                    <a href="#" class="hover:text-cyan-400 transition">Terms of Service</a>
+                </div>
+                 <p class="mt-8 text-sm">&copy; 2025 NexusCV. All rights reserved.</p>
+            </div>
+        </footer>
+    </div>
+
+    <script>
+        // --- 3D Background Animation ---
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('bg-canvas'), alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        camera.position.z = 250;
+        const group = new THREE.Group();
+        scene.add(group);
+        const mainSphereGeometry = new THREE.IcosahedronGeometry(100, 4);
+        const wireframeGeometry = new THREE.EdgesGeometry(mainSphereGeometry);
+        const wireframeMaterial = new THREE.LineBasicMaterial({ color: 0x00ffff, transparent: true, opacity: 0.2 });
+        const wireframeSphere = new THREE.LineSegments(wireframeGeometry, wireframeMaterial);
+        group.add(wireframeSphere);
+        const innerSphereGeometry = new THREE.IcosahedronGeometry(95, 4);
+        const innerSphereMaterial = new THREE.MeshBasicMaterial({ color: 0xff00ff, transparent: true, opacity: 0.1, wireframe: true });
+        const innerSphere = new THREE.Mesh(innerSphereGeometry, innerSphereMaterial);
+        group.add(innerSphere);
+        const vertices = mainSphereGeometry.attributes.position.array;
+        const particleGeometry = new THREE.BufferGeometry();
+        particleGeometry.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
+        const particleMaterial = new THREE.PointsMaterial({ color: 0x00ffff, size: 1.5, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending });
+        const particles = new THREE.Points(particleGeometry, particleMaterial);
+        group.add(particles);
+        let mouseX = 0, mouseY = 0;
+        document.addEventListener('mousemove', (event) => {
+            mouseX = (event.clientX - window.innerWidth / 2) / 100;
+            mouseY = (event.clientY - window.innerHeight / 2) / 100;
+        });
+        const clock = new THREE.Clock();
+        const animate = () => {
+            requestAnimationFrame(animate);
+            const elapsedTime = clock.getElapsedTime();
+            group.rotation.y = elapsedTime * 0.1;
+            group.rotation.x = elapsedTime * 0.05;
+            camera.position.x += (mouseX - camera.position.x) * 0.05;
+            camera.position.y += (-mouseY - camera.position.y) * 0.05;
+            camera.lookAt(scene.position);
+            renderer.render(scene, camera);
+        };
+        window.addEventListener('resize', () => {
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+        });
+        animate();
+
+        // --- UI Interactivity ---
+        const mobileMenuButton = document.getElementById('mobile-menu-button');
+        const mobileMenu = document.getElementById('mobile-menu');
+        mobileMenuButton.addEventListener('click', () => mobileMenu.classList.toggle('hidden'));
+
+        // --- Login Logic ---
+        const loginOverlay = document.getElementById('login-overlay');
+        const mainContent = document.getElementById('main-content');
+        const roleSelection = document.getElementById('role-selection');
+        const selectStudent = document.getElementById('select-student');
+        const selectInterviewer = document.getElementById('select-interviewer');
+        const studentLoginForm = document.getElementById('student-login-form');
+        const interviewerLoginForm = document.getElementById('interviewer-login-form');
+        const studentLoginBtn = document.getElementById('student-login-btn');
+        const interviewerLoginBtn = document.getElementById('interviewer-login-btn');
+
+        let userRole = 'student'; // default
+        let mockJobDescription = {
+            title: 'Senior Frontend Developer',
+            requiredSkills: ['JavaScript', 'React', 'UI/UX Design', 'Agile']
+        };
+
+        selectStudent.addEventListener('click', () => {
+            roleSelection.classList.add('hidden');
+            studentLoginForm.classList.remove('hidden');
+        });
+
+        selectInterviewer.addEventListener('click', () => {
+            roleSelection.classList.add('hidden');
+            interviewerLoginForm.classList.remove('hidden');
+        });
+
+        function performLogin() {
+            loginOverlay.style.transition = 'opacity 0.5s ease';
+            loginOverlay.style.opacity = '0';
+            setTimeout(() => {
+                loginOverlay.classList.add('hidden');
+            }, 500);
+            mainContent.classList.remove('hidden');
+        }
+
+        studentLoginBtn.addEventListener('click', () => {
+            userRole = 'student';
+            // Default job description for students
+            mockJobDescription = {
+                title: 'Senior Frontend Developer',
+                requiredSkills: ['JavaScript', 'React', 'UI/UX Design', 'Agile']
+            };
+            performLogin();
+        });
+        
+        interviewerLoginBtn.addEventListener('click', () => {
+            userRole = 'interviewer';
+            const jobTitleInput = document.getElementById('job-title').value;
+            const requiredSkillsInput = document.getElementById('required-skills').value;
+            
+            mockJobDescription.title = jobTitleInput || 'Specified Job Role';
+            mockJobDescription.requiredSkills = requiredSkillsInput ? requiredSkillsInput.split(',').map(skill => skill.trim()) : [];
+            
+            performLogin();
+        });
+
+        // --- File Upload Logic ---
+        const uploadArea = document.getElementById('upload-area');
+        const resumeFile = document.getElementById('resume-file');
+        const fileNameDisplay = document.getElementById('file-name');
+        const analysisContainer = document.getElementById('analysis-container');
+        const loadingState = document.getElementById('loading-state');
+        const resultsState = document.getElementById('results-state');
+
+        uploadArea.addEventListener('click', () => resumeFile.click());
+        uploadArea.addEventListener('dragover', (e) => { e.preventDefault(); uploadArea.classList.add('border-cyan-400', 'bg-gray-800/20'); });
+        uploadArea.addEventListener('dragleave', () => uploadArea.classList.remove('border-cyan-400', 'bg-gray-800/20'));
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.classList.remove('border-cyan-400', 'bg-gray-800/20');
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                resumeFile.files = files;
+                handleFiles(files);
+            }
+        });
+        resumeFile.addEventListener('change', () => {
+            if (resumeFile.files.length > 0) handleFiles(resumeFile.files);
+        });
+        
+        function handleFiles(files) {
+            if (files.length === 0) return;
+
+            fileNameDisplay.textContent = `${files.length} file(s) selected`;
+            analysisContainer.classList.remove('hidden');
+            resultsState.classList.add('hidden');
+            loadingState.classList.remove('hidden');
+            
+            resultsState.innerHTML = '<h3 class="text-2xl font-bold text-center mb-6">Analysis Complete!</h3>';
+
+            const allPossibleSkills = ['JavaScript', 'React', 'Node.js', 'Python', 'SQL', 'AWS', 'Project Management', 'Agile', 'Data Analysis', 'UI/UX Design', 'Leadership', 'Communication'];
+
+            setTimeout(() => {
+                loadingState.classList.add('hidden');
+                
+                Array.from(files).forEach(file => {
+                    const overallScore = Math.floor(Math.random() * (95 - 65 + 1)) + 65;
+                    const atsScore = Math.floor(Math.random() * (98 - 70 + 1)) + 70;
+                    
+                    const numSkills = Math.floor(Math.random() * 4) + 3;
+                    const detectedSkills = [...allPossibleSkills].sort(() => 0.5 - Math.random()).slice(0, numSkills);
+
+                    const matchedSkills = detectedSkills.filter(skill => mockJobDescription.requiredSkills.includes(skill));
+                    let jobMatchScore = 0;
+                    if (mockJobDescription.requiredSkills.length > 0) {
+                       jobMatchScore = Math.round((matchedSkills.length / mockJobDescription.requiredSkills.length) * 100);
+                    }
+
+                    const resultCard = `
+                        <div class="glass-effect p-6 rounded-xl mb-6 animate-fade-in">
+                            <h4 class="font-bold text-white truncate mb-4 text-lg" title="${file.name}">${file.name}</h4>
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4 text-center">
+                                <div><p class="text-sm text-gray-400">Overall Score</p><p class="text-2xl font-bold text-cyan-400 hero-glow">${overallScore}%</p></div>
+                                <div><p class="text-sm text-gray-400">ATS Friendliness</p><p class="text-2xl font-bold text-cyan-400">${atsScore}%</p></div>
+                                <div><p class="text-sm text-gray-400">Job Match</p><p class="text-2xl font-bold text-cyan-400">${jobMatchScore}%</p></div>
+                            </div>
+                            <div class="mb-4">
+                                <h5 class="font-semibold text-white mb-2">Detected Skills</h5>
+                                <div class="flex flex-wrap gap-2">
+                                    ${detectedSkills.map(skill => `<span class="bg-gray-700 text-cyan-300 text-xs font-medium px-2.5 py-1 rounded-full">${skill}</span>`).join('')}
+                                </div>
+                            </div>
+                            <div>
+                                <h5 class="font-semibold text-white mb-2">Job Match Analysis (vs. ${mockJobDescription.title})</h5>
+                                <div class="flex items-start text-sm">
+                                    ${jobMatchScore > 70 
+                                        ? `<span class="text-green-400 mr-2 mt-1">✓</span><p class="text-gray-400">Strong match. The resume contains key skills like <strong>${matchedSkills.join(', ')}</strong> required for the role.</p>`
+                                        : (mockJobDescription.requiredSkills.length > 0 ? `<span class="text-yellow-400 mr-2 mt-1">💡</span><p class="text-gray-400">Moderate match. Consider highlighting skills like <strong>${mockJobDescription.requiredSkills.filter(s => !matchedSkills.includes(s)).join(', ')}</strong> to better align with the job description.</p>` : `<span class="text-gray-400 mr-2 mt-1">-</span><p class="text-gray-400">No specific job requirements provided for comparison.</p>`)
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                    resultsState.insertAdjacentHTML('beforeend', resultCard);
+                });
+                
+                resultsState.classList.remove('hidden');
+            }, 3000);
+        }
+        
+        // --- Scroll Reveal Animation ---
+        const sections = document.querySelectorAll('.scroll-reveal');
+        const observer = new IntersectionObserver((entries) => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting) {
+                    entry.target.classList.add('visible');
+                }
+            });
+        }, { threshold: 0.15 });
+
+        sections.forEach(section => {
+            observer.observe(section);
+        });
+    </script>
+</body>
+</html>
